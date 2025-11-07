@@ -1,7 +1,7 @@
 import SwiftUI
 import GhosttyKit
 
-/// A view that displays the command execution status in a tab
+/// A view that displays the command execution status in a tab using SVG icons
 struct TabStatusIndicatorView: View {
     @ObservedObject var surfaceView: Ghostty.SurfaceView
 
@@ -12,22 +12,25 @@ struct TabStatusIndicatorView: View {
                 EmptyView()
 
             case .running:
-                Image(systemName: "record.circle.fill")
-                    .foregroundColor(.red)
-                    .help("Command running")
+                if let image = NSImage(named: "CommandRunning") {
+                    Image(nsImage: image)
+                        .help("Command running")
+                }
 
             case .success:
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                    .help("Command succeeded")
+                if let image = NSImage(named: "CommandSuccess") {
+                    Image(nsImage: image)
+                        .help("Command succeeded")
+                }
 
             case .failed:
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundColor(.red)
-                    .help("Command failed")
+                if let image = NSImage(named: "CommandFailed") {
+                    Image(nsImage: image)
+                        .help("Command failed")
+                }
             }
         }
-        .imageScale(.small)
+        .frame(width: 12, height: 12)
         .padding(.trailing, 4)
     }
 }
