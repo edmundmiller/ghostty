@@ -879,6 +879,19 @@ pub const Surface = struct {
         };
     }
 
+    /// Called when a command starts executing (OSC 133 A sequence)
+    pub fn commandStarted(self: *Surface) void {
+        // Notify the embedder that a command has started
+        _ = self.app.performAction(
+            .{ .surface = &self.core_surface },
+            .command_started,
+            {},
+        ) catch |err| {
+            log.err("error notifying command started err={}", .{err});
+            return;
+        };
+    }
+
     fn queueInspectorRender(self: *Surface) void {
         _ = self.app.performAction(
             .{ .surface = &self.core_surface },

@@ -5,10 +5,18 @@ import UserNotifications
 import GhosttyKit
 
 extension Ghostty {
+    /// Represents the state of command execution in a terminal
+    enum CommandState {
+        case idle       // No command running or state unknown
+        case running    // Command is currently executing
+        case success    // Last command completed successfully (exit code 0)
+        case failed     // Last command failed (non-zero exit code)
+    }
+
     /// The NSView implementation for a terminal surface.
     class SurfaceView: OSView, ObservableObject, Codable, Identifiable {
         typealias ID = UUID
-        
+
         /// Unique ID per surface
         let id: UUID
 
@@ -84,6 +92,9 @@ extension Ghostty {
 
         /// True when the bell is active. This is set inactive on focus or event.
         @Published private(set) var bell: Bool = false
+
+        /// The current command execution state
+        @Published private(set) var commandState: CommandState = .idle
 
         // An initial size to request for a window. This will only affect
         // then the view is moved to a new window.
@@ -558,6 +569,20 @@ extension Ghostty {
                     return
                 }
                 self?.title = title
+            }
+        }
+
+        /// Called when a command starts executing
+        func commandStarted() {
+            commandState = .running
+        }
+
+        /// Called when a command finishes executing
+        func commandFinished(exitCode: Int16?) {
+            if let code = exitCode {
+                commandState = code == 0 ? .success : .failed
+            } else {
+                commandState = .idle
             }
         }
 

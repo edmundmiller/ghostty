@@ -108,11 +108,22 @@ extension Ghostty.Action {
         let total: UInt64
         let offset: UInt64
         let len: UInt64
-        
+
         init(c: ghostty_action_scrollbar_s) {
             total = c.total
-            offset = c.offset            
+            offset = c.offset
             len = c.len
+        }
+    }
+
+    struct CommandFinished {
+        let exitCode: Int16?
+        let duration: UInt64
+
+        init(c: ghostty_action_command_finished_s) {
+            // A negative exit_code means it was not set (e.g., command was killed)
+            self.exitCode = c.exit_code >= 0 ? c.exit_code : nil
+            self.duration = c.duration
         }
     }
 }
