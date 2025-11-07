@@ -119,7 +119,7 @@ class TerminalWindow: NSWindow {
         // Setup the accessory view for tabs that shows our keyboard shortcuts,
         // zoomed state, etc. Note I tried to use SwiftUI here but ran into issues
         // where buttons were not clickable.
-        let stackView = NSStackView(views: [keyEquivalentLabel, resetZoomTabButton])
+        let stackView = NSStackView(views: [tabStatusIndicator, keyEquivalentLabel, resetZoomTabButton])
         stackView.setHuggingPriority(.defaultHigh, for: .horizontal)
         stackView.spacing = 3
         tab.accessoryView = stackView
@@ -301,6 +301,38 @@ class TerminalWindow: NSWindow {
     }
 
     private lazy var resetZoomTabButton: NSButton = generateResetZoomButton()
+
+    /// The tab status indicator showing command execution state
+    private lazy var tabStatusIndicator: NSView = {
+        let view = NSView()
+        view.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        return view
+    }()
+
+    /// Updates the tab status indicator with the current focused surface
+    func updateTabStatusIndicator() {
+        guard let focusedSurface = terminalController?.focusedSurface else {
+            // No focused surface, clear the indicator
+            tabStatusIndicator.subviews.forEach { $0.removeFromSuperview() }
+            return
+        }
+
+        // Create a new hosting view with the focused surface
+        let hostingView = NSHostingView(rootView: TabStatusIndicatorView(surfaceView: focusedSurface))
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+
+        // Replace any existing subviews
+        tabStatusIndicator.subviews.forEach { $0.removeFromSuperview() }
+        tabStatusIndicator.addSubview(hostingView)
+
+        // Pin the hosting view to the container
+        NSLayoutConstraint.activate([
+            hostingView.topAnchor.constraint(equalTo: tabStatusIndicator.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: tabStatusIndicator.bottomAnchor),
+            hostingView.leadingAnchor.constraint(equalTo: tabStatusIndicator.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: tabStatusIndicator.trailingAnchor),
+        ])
+    }
 
     private func generateResetZoomButton() -> NSButton {
         let button = NSButton()

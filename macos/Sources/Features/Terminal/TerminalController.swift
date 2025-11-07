@@ -454,6 +454,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
                 } else {
                     window.keyEquivalent = ""
                 }
+
+                // Update the tab status indicator for this window
+                window.updateTabStatusIndicator()
             }
         }
     }
@@ -983,6 +986,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // apply this based on the root config but change it later based on surface
         // config (see focused surface change callback).
         syncAppearance(.init(config))
+
+        // Initialize the tab status indicator with the current focused surface
+        if let window = window as? TerminalWindow {
+            window.updateTabStatusIndicator()
+        }
     }
 
     // Shows the "+" button in the tab bar, responds to that click.
@@ -1202,6 +1210,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // currently focused surface.
         guard let focusedSurface else { return }
         syncAppearance(focusedSurface.derivedConfig)
+
+        // Update the tab status indicator with the new focused surface
+        if let window = window as? TerminalWindow {
+            window.updateTabStatusIndicator()
+        }
 
         // We also want to get notified of certain changes to update our appearance.
         focusedSurface.$derivedConfig
