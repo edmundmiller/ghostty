@@ -409,6 +409,12 @@ pub const Window = extern struct {
             "tooltip",
             .{ .sync_create = true },
         );
+        _ = tab.as(gobject.Object).bindProperty(
+            "icon",
+            page.as(gobject.Object),
+            "icon",
+            .{ .sync_create = true },
+        );
 
         // Bind signals
         const split_tree = tab.getSplitTree();

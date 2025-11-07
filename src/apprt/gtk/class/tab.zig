@@ -131,6 +131,24 @@ pub const Tab = extern struct {
                 },
             );
         };
+
+        pub const icon = struct {
+            pub const name = "icon";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                ?*gio.Icon,
+                .{
+                    .accessor = gobject.ext.typedAccessor(
+                        Self,
+                        ?*gio.Icon,
+                        .{
+                            .getter = getIcon,
+                        },
+                    ),
+                },
+            );
+        };
     };
 
     pub const signals = struct {
@@ -156,6 +174,12 @@ pub const Tab = extern struct {
 
         /// The tooltip of this tab. This is usually bound to the active surface.
         tooltip: ?[:0]const u8 = null,
+
+        /// Signal handler for command-state changes on the active surface
+        command_state_handler: c_ulong = 0,
+
+        /// The surface we're currently watching for command-state changes
+        watched_surface: ?*Surface = null,
 
         // Template bindings
         split_tree: *SplitTree,
@@ -246,11 +270,36 @@ pub const Tab = extern struct {
         return tab_view.getPage(self.as(gtk.Widget));
     }
 
+    /// Get the icon for this tab based on command state.
+    fn getIcon(self: *Self) ?*gio.Icon {
+        const surface = self.getActiveSurface() orelse return null;
+        const state = surface.getCommandState();
+
+        const icon_name: [:0]const u8 = switch (state) {
+            .idle => return null,
+            .running => "media-record-symbolic",  // Red dot for recording/running
+            .success => "emblem-ok-symbolic",      // Green checkmark
+            .failed => "dialog-error-symbolic",    // Red X
+        };
+
+        return gio.ThemedIcon.new(icon_name).as(gio.Icon);
+    }
+
     //---------------------------------------------------------------
     // Virtual methods
 
     fn dispose(self: *Self) callconv(.c) void {
         const priv = self.private();
+
+        // Disconnect command-state signal handler
+        if (priv.watched_surface) |surface| {
+            if (priv.command_state_handler != 0) {
+                surface.as(gobject.Object).signalHandlerDisconnect(priv.command_state_handler);
+                priv.command_state_handler = 0;
+            }
+            priv.watched_surface = null;
+        }
+
         if (priv.config) |v| {
             v.unref();
             priv.config = null;
@@ -311,7 +360,39 @@ pub const Tab = extern struct {
         _: *gobject.ParamSpec,
         self: *Self,
     ) callconv(.c) void {
+        const priv = self.private();
+
+        // Disconnect from the old surface if we were watching one
+        if (priv.watched_surface) |old_surface| {
+            if (priv.command_state_handler != 0) {
+                old_surface.as(gobject.Object).signalHandlerDisconnect(priv.command_state_handler);
+                priv.command_state_handler = 0;
+            }
+            priv.watched_surface = null;
+        }
+
+        // Connect to the new active surface for command-state changes
+        if (self.getActiveSurface()) |surface| {
+            priv.command_state_handler = surface.as(gobject.Object).signalConnectData(
+                "notify::command-state",
+                gobject.ext.Closure.to(&propCommandState),
+                self,
+                null,
+                .{},
+            );
+            priv.watched_surface = surface;
+        }
+
         self.as(gobject.Object).notifyByPspec(properties.@"active-surface".impl.param_spec);
+        self.as(gobject.Object).notifyByPspec(properties.icon.impl.param_spec);
+    }
+
+    fn propCommandState(
+        _: *Surface,
+        _: *gobject.ParamSpec,
+        self: *Self,
+    ) callconv(.c) void {
+        self.as(gobject.Object).notifyByPspec(properties.icon.impl.param_spec);
     }
 
     fn actionClose(
@@ -380,12 +461,11 @@ pub const Tab = extern struct {
         override_: ?[*:0]const u8,
         zoomed_: c_int,
         bell_ringing_: c_int,
-        command_state_: c_int,
+        _command_state: c_int,
         _: *gobject.ParamSpec,
     ) callconv(.c) ?[*:0]const u8 {
         const zoomed = zoomed_ != 0;
         const bell_ringing = bell_ringing_ != 0;
-        const command_state: Surface.CommandState = @enumFromInt(command_state_);
 
         // Our plain title is the overridden title if it exists, otherwise
         // the terminal title if it exists, otherwise a default string.
@@ -415,14 +495,6 @@ pub const Tab = extern struct {
         // Use an allocator to build up our string as we write it.
         var buf: std.Io.Writer.Allocating = .init(Application.default().allocator());
         defer buf.deinit();
-
-        // Command state indicator (shown before other indicators)
-        switch (command_state) {
-            .idle => {},
-            .running => buf.writer.writeAll("🟣 ") catch {},
-            .success => buf.writer.writeAll("✅ ") catch {},
-            .failed => buf.writer.writeAll("❌ ") catch {},
-        }
 
         // If our bell is ringing, then we prefix the bell icon to the title.
         if (bell_ringing and config.@"bell-features".title) {
@@ -469,6 +541,7 @@ pub const Tab = extern struct {
                 properties.@"surface-tree".impl,
                 properties.title.impl,
                 properties.tooltip.impl,
+                properties.icon.impl,
             });
 
             // Bindings
