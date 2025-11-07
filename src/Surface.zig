@@ -1020,6 +1020,9 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
 
         .start_command => {
             self.command_timer = try .now();
+            if (comptime @hasDecl(apprt.Surface, "commandStarted")) {
+                self.rt_surface.commandStarted();
+            }
         },
 
         .stop_command => |v| timer: {

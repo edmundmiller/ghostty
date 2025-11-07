@@ -101,3 +101,8 @@ pub fn defaultTermioEnv(self: *Self) !std.process.EnvMap {
 pub fn redrawInspector(self: *Self) void {
     self.surface.redrawInspector();
 }
+
+/// Called when a command starts executing
+pub fn commandStarted(self: *Self) void {
+    self.surface.setCommandState(.running);
+}

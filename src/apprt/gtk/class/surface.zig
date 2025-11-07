@@ -55,6 +55,14 @@ pub const Surface = extern struct {
     /// A SplitTree implementation that stores surfaces.
     pub const Tree = datastruct.SplitTree(Self);
 
+    /// Command execution state for visual indicators
+    pub const CommandState = enum(c_int) {
+        idle = 0,
+        running = 1,
+        success = 2,
+        failed = 3,
+    };
+
     pub const properties = struct {
         /// This property is set to true when the bell is ringing. Note that
         /// this property will only emit a changed signal when there is a
@@ -301,6 +309,24 @@ pub const Surface = extern struct {
                         Private,
                         &Private.offset,
                         "is_split",
+                    ),
+                },
+            );
+        };
+
+        pub const @"command-state" = struct {
+            pub const name = "command-state";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                CommandState,
+                .{
+                    .default = .idle,
+                    .accessor = gobject.ext.privateFieldAccessor(
+                        Self,
+                        Private,
+                        &Private.offset,
+                        "command_state",
                     ),
                 },
             );
@@ -589,6 +615,9 @@ pub const Surface = extern struct {
         // true) under various scenarios, but can also manually be set to
         // false by a parent widget.
         bell_ringing: bool = false,
+
+        /// The current command execution state for visual indicators
+        command_state: CommandState = .idle,
 
         /// True if this surface is in an error state. This is currently
         /// a simple boolean with no additional information on WHAT the
@@ -924,6 +953,13 @@ pub const Surface = extern struct {
         const app = Application.default();
         const alloc = app.allocator();
         const priv: *Private = self.private();
+
+        // Update command state based on exit code
+        if (value.exit_code) |code| {
+            self.setCommandState(if (code == 0) .success else .failed);
+        } else {
+            self.setCommandState(.idle);
+        }
 
         const notify_next_command_finish = notify: {
             const simple_action_group = priv.action_group orelse break :notify false;
@@ -1947,6 +1983,18 @@ pub const Surface = extern struct {
         const priv = self.private();
         priv.@"error" = v;
         self.as(gobject.Object).notifyByPspec(properties.@"error".impl.param_spec);
+    }
+
+    pub fn setCommandState(self: *Self, state: CommandState) void {
+        const priv = self.private();
+        if (priv.command_state == state) return;
+        priv.command_state = state;
+        self.as(gobject.Object).notifyByPspec(properties.@"command-state".impl.param_spec);
+    }
+
+    pub fn getCommandState(self: *Self) CommandState {
+        const priv = self.private();
+        return priv.command_state;
     }
 
     fn propConfig(
@@ -3257,6 +3305,7 @@ pub const Surface = extern struct {
                 properties.@"title-override".impl,
                 properties.zoom.impl,
                 properties.@"is-split".impl,
+                properties.@"command-state".impl,
 
                 // For Gtk.Scrollable
                 properties.hadjustment.impl,
